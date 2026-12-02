@@ -24,6 +24,12 @@ function placed(
   return it;
 }
 
+test("validatePacking accepts an empty packed list", () => {
+  const v = validatePacking(new Container("c", 100, 100, 100), []);
+  assert.equal(v.valid, true);
+  assert.deepEqual(v.overlaps, []);
+});
+
 test("validatePacking flags a duplicate placement", () => {
   const a = new Item("a", 10, 10, 10, 1); a.isPacked = true; a.packDimX = a.packDimY = a.packDimZ = 10;
   const b = new Item("a", 10, 10, 10, 1); b.isPacked = true; b.packDimX = b.packDimY = b.packDimZ = 10;

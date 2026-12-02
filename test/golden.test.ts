@@ -12,6 +12,7 @@ test("placements match the golden baseline", () => {
   cases.forEach((c, i) => {
     const res = runCase(c);
     assert.equal(res.packedItems.length, golden.cases[i].packed, `case ${i} packed count`);
+    assert.equal(res.unpackedItems.length, golden.cases[i].unpacked, `case ${i} unpacked count`);
     assert.equal(sha(signature(res)), golden.cases[i].sha, `case ${i} placements`);
   });
 });
