@@ -369,12 +369,12 @@ export class EB_AFIT implements IPackingAlgorithm {
     hmz: number,
   ) {
     let y: number;
-    this.bfx = 32767;
-    this.bfy = 32767;
-    this.bfz = 32767;
-    this.bbfx = 32767;
-    this.bbfy = 32767;
-    this.bbfz = 32767;
+    this.bfx = Infinity;
+    this.bfy = Infinity;
+    this.bfz = Infinity;
+    this.bbfx = Infinity;
+    this.bbfy = Infinity;
+    this.bbfz = Infinity;
     this.boxi = 0;
     this.bboxi = 0;
 
