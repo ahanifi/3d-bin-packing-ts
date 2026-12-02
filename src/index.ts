@@ -538,7 +538,7 @@ export class EB_AFIT implements IPackingAlgorithm {
     let layereval: number;
     let evaluation: number;
     this.layerThickness = 0;
-    evaluation = 1000000;
+    evaluation = Infinity;
 
     for (this.x = 1; this.x <= this.itemsToPackCount; this.x++) {
       if (this.itemsToPack[this.x].isPacked) continue;
