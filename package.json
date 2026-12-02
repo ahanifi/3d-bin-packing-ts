@@ -5,6 +5,9 @@
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
+  "engines": {
+    "node": ">=22.18"
+  },
   "bin": {
     "pack3d": "./dist/cli.js"
   },
@@ -29,7 +32,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/taherjerbi/3d-bin-packing-ts"
+    "url": "https://github.com/ahanifi/3d-bin-packing-ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.35.0",

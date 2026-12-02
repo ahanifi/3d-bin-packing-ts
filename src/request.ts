@@ -15,7 +15,8 @@ const isDim = (v: unknown): v is number =>
  * Parse and validate a packing request. Pure: text in, domain objects out.
  * Throws RangeError with a one-line message for the first problem found,
  * checking in this order: JSON syntax, container, items array, each item in
- * list order, duplicate item ids. Unknown keys are ignored.
+ * list order, total quantity (above MAX_TOTAL_QUANTITY), duplicate item ids.
+ * Unknown keys are ignored.
  */
 export function parseRequest(text: string): {
   container: Container;
