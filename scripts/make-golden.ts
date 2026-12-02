@@ -4,6 +4,10 @@ import { goldenCases, runCase, sha, signature } from "../test/helpers.ts";
 
 const path = new URL("../test/fixtures/golden.json", import.meta.url);
 const update = process.argv.includes("--update");
+if (existsSync(path) && !update) {
+  console.error("test/fixtures/golden.json exists; pass --update to overwrite it and list changed cases.");
+  process.exit(1);
+}
 const old = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
 
 const cases = goldenCases().map((c) => {

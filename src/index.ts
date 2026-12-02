@@ -1,4 +1,8 @@
 import { v4 as uuidv4 } from "uuid";
+import { validatePacking } from "./validate.ts";
+
+export { validatePacking };
+export type { PackingValidation } from "./validate.ts";
 
 /**
  * This is a Typescript implementation of the EB AFIT algorithm for 3D container packing.
@@ -979,8 +983,11 @@ export class EB_AFIT implements IPackingAlgorithm {
           }
         } else {
           if (this.smallestZ.cumZ + this.cboxz == this.smallestZ.pre.cumZ) {
-            this.smallestZ.pre.cumX = this.smallestZ.pre.cumX + this.cboxx;
+            // The carton sits at the old pre.cumX, then the pre segment grows over it.
+            // Upstream assigns coordX after the increment, one carton width to the right
+            // of the space the scrap pad marks as filled (duplicate placement defect).
             this.itemsToPack[this.cboxi].coordX = this.smallestZ.pre.cumX;
+            this.smallestZ.pre.cumX = this.smallestZ.pre.cumX + this.cboxx;
           } else {
             this.itemsToPack[this.cboxi].coordX =
               this.smallestZ.cumX - this.cboxx;
@@ -1195,6 +1202,25 @@ export class PackingService {
       const endTime = Date.now();
 
       algorithmResult.packTimeMilliseconds = endTime - startTime;
+
+      // Guard: never report overlapping cartons as packed. For each overlapping
+      // pair, the later carton moves to the unpacked list.
+      const check = validatePacking(container, algorithmResult.packedItems);
+      if (check.overlaps.length > 0) {
+        const drop = new Set(check.overlaps.map(([, b]) => b));
+        const kept: Item[] = [];
+        algorithmResult.packedItems.forEach((item, i) => {
+          if (drop.has(i)) {
+            item.isPacked = false;
+            algorithmResult.unpackedItems.push(item);
+          } else {
+            kept.push(item);
+          }
+        });
+        algorithmResult.packedItems = kept;
+      }
+      algorithmResult.isCompletePacked =
+        algorithmResult.unpackedItems.length === 0;
 
       const containerVolume =
         container.length * container.height * container.width;
