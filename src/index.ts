@@ -1181,11 +1181,38 @@ export class PackingService {
     return results;
   }
 
+  private static assertValidInput(container: Container, items: Item[]): void {
+    const goodDim = (v: unknown) =>
+      typeof v === "number" && Number.isFinite(v) && v > 0;
+    for (const f of ["length", "width", "height"] as const) {
+      if (!goodDim(container[f])) {
+        throw new RangeError(
+          `Container "${container.id}": ${f} must be a finite number greater than 0`,
+        );
+      }
+    }
+    for (const item of items) {
+      for (const f of ["dim1", "dim2", "dim3"] as const) {
+        if (!goodDim(item[f])) {
+          throw new RangeError(
+            `Item "${item.id}": ${f} must be a finite number greater than 0`,
+          );
+        }
+      }
+      if (!Number.isInteger(item.quantity) || item.quantity < 0) {
+        throw new RangeError(
+          `Item "${item.id}": quantity must be a non-negative integer`,
+        );
+      }
+    }
+  }
+
   public static packSingle(
     container: Container,
     itemsToPack: Item[],
     algorithmTypeIDs: PackingAlgorithmType[] = [PackingAlgorithmType.EB_AFIT],
   ): ContainerPackingResult {
+    PackingService.assertValidInput(container, itemsToPack);
     const containerPackingResult = new ContainerPackingResult(container.id);
 
     algorithmTypeIDs.forEach((algorithmTypeID) => {
@@ -1235,12 +1262,11 @@ export class PackingService {
 
       algorithmResult.percentContainerVolumePacked =
         Math.round((itemVolumePacked / containerVolume) * 100 * 100) / 100;
+      const totalItemVolume = itemVolumePacked + itemVolumeUnpacked;
       algorithmResult.percentItemVolumePacked =
-        Math.round(
-          (itemVolumePacked / (itemVolumePacked + itemVolumeUnpacked)) *
-            100 *
-            100,
-        ) / 100;
+        totalItemVolume > 0
+          ? Math.round((itemVolumePacked / totalItemVolume) * 100 * 100) / 100
+          : 0;
 
       containerPackingResult.algorithmPackingResults.push(algorithmResult);
     });
