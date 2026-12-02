@@ -78,6 +78,15 @@ export class ScrapPad {
   public pre: ScrapPad | null = null;
 }
 
+// One input item and its copies: `len` consecutive entries of itemsToPack starting at `start`.
+interface ItemGroup {
+  start: number;
+  len: number;
+  dim1: number;
+  dim2: number;
+  dim3: number;
+}
+
 interface IPackingAlgorithm {
   run(container: Container, items: Item[]): AlgorithmPackingResult;
 }
@@ -137,6 +146,7 @@ export class EB_AFIT implements IPackingAlgorithm {
   private remainpy: number = 0;
   private remainpz: number = 0;
   private itemsToPackCount: number = 0;
+  private groups: ItemGroup[] = [];
   private totalItemVolume: number = 0;
   private totalContainerVolume: number = 0;
 
@@ -448,7 +458,7 @@ export class EB_AFIT implements IPackingAlgorithm {
     ) {
       for (
         this.x = y;
-        this.x < this.x + this.itemsToPack[y].quantity - 1;
+        this.x < y + this.itemsToPack[y].quantity - 1;
         this.x++
       ) {
         if (!this.itemsToPack[this.x].isPacked) break;
@@ -529,63 +539,31 @@ export class EB_AFIT implements IPackingAlgorithm {
   }
 
   private findLayer(thickness: number) {
-    let exdim = 0;
-    let dimdif;
-    let dimen2 = 0;
-    let dimen3 = 0;
-    let y: number;
-    let z: number;
-    let layereval: number;
-    let evaluation: number;
+    const groups = this.groups;
+    const unpacked: number[] = [];
+    for (const g of groups) {
+      let count = 0;
+      for (let k = g.start; k < g.start + g.len; k++) {
+        if (!this.itemsToPack[k].isPacked) count++;
+      }
+      unpacked.push(count);
+    }
+
     this.layerThickness = 0;
-    evaluation = Infinity;
+    let evaluation = Infinity;
 
-    for (this.x = 1; this.x <= this.itemsToPackCount; this.x++) {
-      if (this.itemsToPack[this.x].isPacked) continue;
+    for (let i = 0; i < groups.length; i++) {
+      if (unpacked[i] === 0) continue;
 
-      for (y = 1; y <= 3; y++) {
-        switch (y) {
-          case 1:
-            exdim = this.itemsToPack[this.x].dim1;
-            dimen2 = this.itemsToPack[this.x].dim2;
-            dimen3 = this.itemsToPack[this.x].dim3;
-            break;
-
-          case 2:
-            exdim = this.itemsToPack[this.x].dim2;
-            dimen2 = this.itemsToPack[this.x].dim1;
-            dimen3 = this.itemsToPack[this.x].dim3;
-            break;
-
-          case 3:
-            exdim = this.itemsToPack[this.x].dim3;
-            dimen2 = this.itemsToPack[this.x].dim1;
-            dimen3 = this.itemsToPack[this.x].dim2;
-            break;
-        }
-
-        layereval = 0;
+      for (let y = 1; y <= 3; y++) {
+        const [exdim, dimen2, dimen3] = EB_AFIT.orient(groups[i], y);
 
         if (
           exdim <= thickness &&
           ((dimen2 <= this.px && dimen3 <= this.pz) ||
             (dimen3 <= this.px && dimen2 <= this.pz))
         ) {
-          for (z = 1; z <= this.itemsToPackCount; z++) {
-            if (!(this.x == z) && !this.itemsToPack[z].isPacked) {
-              dimdif = Math.abs(exdim - this.itemsToPack[z].dim1);
-
-              if (Math.abs(exdim - this.itemsToPack[z].dim2) < dimdif) {
-                dimdif = Math.abs(exdim - this.itemsToPack[z].dim2);
-              }
-
-              if (Math.abs(exdim - this.itemsToPack[z].dim3) < dimdif) {
-                dimdif = Math.abs(exdim - this.itemsToPack[z].dim3);
-              }
-
-              layereval = layereval + dimdif;
-            }
-          }
+          const layereval = this.scoreThickness(exdim, i, unpacked);
 
           if (layereval < evaluation) {
             evaluation = layereval;
@@ -595,10 +573,39 @@ export class EB_AFIT implements IPackingAlgorithm {
       }
     }
 
+    this.x = this.itemsToPackCount + 1;
+
     if (this.layerThickness == 0 || this.layerThickness > this.remainpy)
       this.packing = false;
   }
 
+  // Orientation y (1..3) of a group: the dimension laid along the layer thickness first,
+  // then the other two in their original order.
+  private static orient(g: ItemGroup, y: number): [number, number, number] {
+    if (y === 1) return [g.dim1, g.dim2, g.dim3];
+    if (y === 2) return [g.dim2, g.dim1, g.dim3];
+    return [g.dim3, g.dim1, g.dim2];
+  }
+
+  // Sum, over every copy that counts except the candidate itself, of the distance
+  // from exdim to that copy's nearest dimension. Identical copies share one term.
+  private scoreThickness(exdim: number, own: number, counts: number[]): number {
+    let layereval = 0;
+
+    for (let j = 0; j < this.groups.length; j++) {
+      const copies = j === own ? counts[j] - 1 : counts[j];
+      if (copies <= 0) continue;
+
+      const g = this.groups[j];
+      let dimdif = Math.abs(exdim - g.dim1);
+      if (Math.abs(exdim - g.dim2) < dimdif) dimdif = Math.abs(exdim - g.dim2);
+      if (Math.abs(exdim - g.dim3) < dimdif) dimdif = Math.abs(exdim - g.dim3);
+
+      layereval = layereval + copies * dimdif;
+    }
+
+    return layereval;
+  }
   private findSmallestZ() {
     let scrapmemb = this.scrapfirst;
     this.smallestZ = scrapmemb;
@@ -624,7 +631,19 @@ export class EB_AFIT implements IPackingAlgorithm {
     this.layers = [];
     this.itemsToPackCount = 0;
 
+    this.groups = [];
+
     items.forEach((item) => {
+      if (item.quantity > 0) {
+        this.groups.push({
+          start: this.itemsToPackCount + 1,
+          len: item.quantity,
+          dim1: item.dim1,
+          dim2: item.dim2,
+          dim3: item.dim3,
+        });
+      }
+
       for (let i = 1; i <= item.quantity; i++) {
         const newItem = new Item(
           item.id,
@@ -660,39 +679,14 @@ export class EB_AFIT implements IPackingAlgorithm {
   }
 
   private listCanditLayers() {
-    let same: boolean;
-    let exdim = 0;
-    let dimdif: number;
-    let dimen2 = 0;
-    let dimen3 = 0;
-    let y: number;
-    let z: number;
-    let k: number;
-    let layereval: number;
+    const groups = this.groups;
+    const all = groups.map((g) => g.len);
 
     this.layerListLen = 0;
 
-    for (this.x = 1; this.x <= this.itemsToPackCount; this.x++) {
-      for (y = 1; y <= 3; y++) {
-        switch (y) {
-          case 1:
-            exdim = this.itemsToPack[this.x].dim1;
-            dimen2 = this.itemsToPack[this.x].dim2;
-            dimen3 = this.itemsToPack[this.x].dim3;
-            break;
-
-          case 2:
-            exdim = this.itemsToPack[this.x].dim2;
-            dimen2 = this.itemsToPack[this.x].dim1;
-            dimen3 = this.itemsToPack[this.x].dim3;
-            break;
-
-          case 3:
-            exdim = this.itemsToPack[this.x].dim3;
-            dimen2 = this.itemsToPack[this.x].dim1;
-            dimen3 = this.itemsToPack[this.x].dim2;
-            break;
-        }
+    for (let i = 0; i < groups.length; i++) {
+      for (let y = 1; y <= 3; y++) {
+        const [exdim, dimen2, dimen3] = EB_AFIT.orient(groups[i], y);
 
         if (
           exdim > this.py ||
@@ -701,42 +695,27 @@ export class EB_AFIT implements IPackingAlgorithm {
         )
           continue;
 
-        same = false;
+        let same = false;
 
-        for (k = 1; k <= this.layerListLen; k++) {
+        for (let k = 1; k <= this.layerListLen; k++) {
           if (exdim == this.layers[k].layerDim) {
             same = true;
-            continue;
+            break;
           }
         }
 
         if (same) continue;
 
-        layereval = 0;
-
-        for (z = 1; z <= this.itemsToPackCount; z++) {
-          if (!(this.x == z)) {
-            dimdif = Math.abs(exdim - this.itemsToPack[z].dim1);
-
-            if (Math.abs(exdim - this.itemsToPack[z].dim2) < dimdif) {
-              dimdif = Math.abs(exdim - this.itemsToPack[z].dim2);
-            }
-            if (Math.abs(exdim - this.itemsToPack[z].dim3) < dimdif) {
-              dimdif = Math.abs(exdim - this.itemsToPack[z].dim3);
-            }
-            layereval = layereval + dimdif;
-          }
-        }
-
         this.layerListLen++;
 
         this.layers.push(new Layer());
-        this.layers[this.layerListLen].layerEval = layereval;
+        this.layers[this.layerListLen].layerEval = this.scoreThickness(exdim, i, all);
         this.layers[this.layerListLen].layerDim = exdim;
       }
     }
-  }
 
+    this.x = this.itemsToPackCount + 1;
+  }
   private outputBoxList() {
     let packCoordX = 0;
     let packCoordY = 0;
