@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync } from "node:fs";
 import { PackingService } from "./packing-service.ts";
-import { validatePacking } from "./validate.ts";
 import { parseRequest } from "./request.ts";
-import type { Item } from "./types.ts";
+import { buildResponse } from "./response.ts";
 
 type Options = {
   inFile?: string;
@@ -32,15 +31,6 @@ function parseArgs(argv: string[]): Options {
   return o;
 }
 
-/** Counts per id, in the order the ids first appear in the request. */
-function countById(order: string[], list: Item[]) {
-  const n = new Map<string, number>();
-  for (const it of list) n.set(it.id, (n.get(it.id) ?? 0) + 1);
-  return order
-    .filter((id) => (n.get(id) ?? 0) > 0)
-    .map((id) => ({ id, quantity: n.get(id) as number }));
-}
-
 function readVersion(): string {
   /* tsconfig targets CommonJS, which rejects import.meta; Node runs this file as ESM and tsup shims it for the CJS build. */
   // @ts-expect-error TS1343
@@ -65,51 +55,31 @@ function main(): number {
     return fail(e, e instanceof RangeError ? 2 : 1);
   }
 
+  let body: string;
   try {
     const { container, items } = parsed;
     const r = PackingService.packSingle(container, items).algorithmPackingResults[0];
-    const order = items.map((i) => i.id);
-    const response: Record<string, unknown> = {
-      engine: {
-        name: "3d-bin-packing-ts",
-        version: readVersion(),
-        algorithm: "EB_AFIT",
-      },
-      container: {
-        id: container.id,
-        length: container.length,
-        width: container.width,
-        height: container.height,
-      },
-      complete: r.isCompletePacked,
-      valid: validatePacking(container, r.packedItems).valid,
-      overlapsRemoved: r.overlapsRemoved,
-      packedCount: r.packedItems.length,
-      unpackedCount: r.unpackedItems.length,
-      percentContainerVolumePacked: r.percentContainerVolumePacked,
-      percentItemVolumePacked: r.percentItemVolumePacked,
-      packedById: countById(order, r.packedItems),
-      unpackedById: countById(order, r.unpackedItems),
-    };
-    if (opts.placements) {
-      response.placements = r.packedItems.map((p) => ({
-        id: p.id,
-        x: p.coordX,
-        y: p.coordY,
-        z: p.coordZ,
-        dx: p.packDimX,
-        dy: p.packDimY,
-        dz: p.packDimZ,
-      }));
-    }
-    const body = JSON.stringify(response, null, opts.pretty ? 2 : 0) + "\n";
-    if (opts.outFile !== undefined) writeFileSync(opts.outFile, body, "utf8");
-    else process.stdout.write(body);
-    return 0;
+    const response = buildResponse(container, r, items, {
+      placements: opts.placements,
+      version: readVersion(),
+    });
+    body = JSON.stringify(response, null, opts.pretty ? 2 : 0) + "\n";
   } catch (e) {
-    /* Request is fully validated: any failure here is an engine fault, whatever its type. */
+    /* Request is fully validated: any failure here, including an untrustworthy result, is an engine fault. */
     return fail(e, 1);
   }
+
+  if (opts.outFile === undefined) {
+    process.stdout.write(body);
+    return 0;
+  }
+  try {
+    writeFileSync(opts.outFile, body, "utf8");
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    return fail(`Cannot write response: ${why}`, 2);
+  }
+  return 0;
 }
 
 function fail(e: unknown, code: number): number {

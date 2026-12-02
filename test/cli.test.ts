@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_TOTAL_QUANTITY, parseRequest } from "../src/request.ts";
@@ -256,28 +256,184 @@ test("a leading BOM and CRLF line endings are accepted", () => {
 });
 
 test("total quantity above MAX_TOTAL_QUANTITY is rejected", () => {
-  const msg = bad(withItem({ quantity: 1000001 }));
-  assert.equal(msg, "Request: total quantity 1000001 exceeds the limit of 1000000");
+  const msg = bad(withItem({ quantity: 50001 }));
+  assert.equal(msg, "Request: total quantity 50001 exceeds the limit of 50000");
   const two = JSON.stringify({
     container,
     items: [
-      { id: "a", dim1: 1, dim2: 1, dim3: 1, quantity: 500000 },
-      { id: "b", dim1: 1, dim2: 1, dim3: 1, quantity: 500001 },
+      { id: "a", dim1: 1, dim2: 1, dim3: 1, quantity: 25000 },
+      { id: "b", dim1: 1, dim2: 1, dim3: 1, quantity: 25001 },
     ],
   });
-  assert.match(bad(two), /total quantity 1000001 exceeds the limit of 1000000/);
+  assert.equal(bad(two), "Request: total quantity 50001 exceeds the limit of 50000");
 });
 
 test("total quantity of exactly MAX_TOTAL_QUANTITY passes parseRequest", () => {
-  assert.equal(MAX_TOTAL_QUANTITY, 1_000_000);
+  assert.equal(MAX_TOTAL_QUANTITY, 50_000);
   const { items } = parseRequest(
     JSON.stringify({
       container,
       items: [
-        { id: "a", dim1: 1, dim2: 1, dim3: 1, quantity: 500000 },
-        { id: "b", dim1: 1, dim2: 1, dim3: 1, quantity: 500000 },
+        { id: "a", dim1: 1, dim2: 1, dim3: 1, quantity: 25000 },
+        { id: "b", dim1: 1, dim2: 1, dim3: 1, quantity: 25000 },
       ],
     }),
   );
   assert.equal(items.length, 2);
+});
+
+test("sizes must be positive whole numbers at the command line", () => {
+  assert.equal(bad(withItem({ dim1: 99.5 })), 'Item "a": dim1 must be a positive whole number');
+  const req = (c: object) => JSON.stringify({ container: { ...container, ...c }, items: [] });
+  assert.equal(bad(req({ length: 13500.5 })), 'Container "45HQ": length must be a positive whole number');
+  assert.equal(run(full).code, 0);
+});
+
+test("parseRequest: non-integer, non-numeric, zero and negative sizes get the same message", () => {
+  const err = (t: string) => {
+    try {
+      parseRequest(t);
+    } catch (e) {
+      assert.ok(e instanceof RangeError);
+      return e.message;
+    }
+    assert.fail("should have thrown");
+  };
+  for (const v of [0.25, "1", 0, -1, null, true]) {
+    assert.equal(err(withItem({ dim3: v })), 'Item "a": dim3 must be a positive whole number');
+  }
+  const req = (c: object) => JSON.stringify({ container: { ...container, ...c }, items: [] });
+  assert.equal(err(req({ width: 2340.1 })), 'Container "45HQ": width must be a positive whole number');
+  assert.equal(err(req({ height: -2650 })), 'Container "45HQ": height must be a positive whole number');
+  /* JSON has no NaN or Infinity literal; 1e400 parses to Infinity. */
+  assert.equal(
+    err('{"container":{"id":"45HQ","length":1e400,"width":2340,"height":2650},"items":[]}'),
+    'Container "45HQ": length must be a positive whole number',
+  );
+  /* Whole numbers written with a decimal point are whole numbers. */
+  const t = withItem({ dim1: 2 }).replace('"dim1":2', '"dim1":2.0');
+  assert.ok(t.includes('"dim1":2.0'));
+  assert.equal(parseRequest(t).items[0].dim1, 2);
+});
+
+test("sizes whose volume is not a safe integer are rejected", () => {
+  /* Each size is a safe integer; the product 1e16 is above 2^53. */
+  assert.equal(
+    bad(withItem({ dim1: 100000, dim2: 100000, dim3: 1000000 })),
+    'Item "a": dimensions are too large',
+  );
+  assert.equal(
+    bad(JSON.stringify({
+      container: { id: "big", length: 1000000, width: 1000000, height: 1000000 },
+      items: [],
+    })),
+    'Container "big": dimensions are too large',
+  );
+  /* 1e200 is not a safe integer, so the per-field check reports it first. */
+  assert.equal(
+    bad(withItem({ dim1: 1e200, dim2: 1e200, dim3: 1e200 })),
+    'Item "a": dim1 must be a positive whole number',
+  );
+});
+
+test("parseRequest: an item's volume is checked before the next item", () => {
+  const t = JSON.stringify({
+    container,
+    items: [
+      { id: "a", dim1: 100000, dim2: 100000, dim3: 1000000, quantity: 1 },
+      { id: "b", dim1: 0, dim2: 1, dim3: 1, quantity: 1 },
+    ],
+  });
+  assert.throws(() => parseRequest(t), { name: "RangeError", message: 'Item "a": dimensions are too large' });
+  const c = JSON.stringify({
+    container: { id: "big", length: 1000000, width: 1000000, height: 1000000 },
+  });
+  assert.throws(() => parseRequest(c), { name: "RangeError", message: 'Container "big": dimensions are too large' });
+});
+
+const box = { id: "box", length: 100, width: 100, height: 100 };
+const cartons = (quantity: number) =>
+  JSON.stringify({ container: box, items: [{ id: "A", dim1: 10, dim2: 10, dim3: 10, quantity }] });
+
+test("overlapping cartons from the algorithm are removed and reported", () => {
+  const r = run(cartons(2), [], ["--import", "./test/fixtures/overlap-preload.ts"]);
+  assert.equal(r.code, 0);
+  assert.equal(r.err, "");
+  const j = JSON.parse(r.out);
+  assert.equal(j.overlapsRemoved, 1);
+  assert.equal(j.valid, true);
+  assert.equal(j.complete, false);
+  assert.equal(j.packedCount, 1);
+  assert.equal(j.unpackedCount, 1);
+  assert.deepEqual(j.unpackedById, [{ id: "A", quantity: 1 }]);
+});
+
+function engineFault(preload: string, input: string, args: string[] = []) {
+  const r = run(input, args, ["--import", preload]);
+  assert.equal(r.code, 1);
+  assert.equal(r.out, "");
+  assert.ok(r.err.endsWith("\n") && r.err.indexOf("\n") === r.err.length - 1);
+  return JSON.parse(r.err);
+}
+
+test("an invalid packing is exit 1 and no response", () => {
+  assert.deepEqual(
+    engineFault("./test/fixtures/out-of-bounds-preload.ts", cartons(2)),
+    { error: "engine produced an invalid packing" },
+  );
+});
+
+test("lost or duplicated cartons are exit 1 and no response", () => {
+  assert.deepEqual(
+    engineFault("./test/fixtures/lost-carton-preload.ts", cartons(3)),
+    { error: "engine lost or duplicated cartons: requested 3, got 2" },
+  );
+  /* Two returned for a request of one: a duplicate. */
+  assert.deepEqual(
+    engineFault("./test/fixtures/lost-carton-preload.ts", cartons(1)),
+    { error: "engine lost or duplicated cartons: requested 1, got 2" },
+  );
+});
+
+test("an engine fault writes nothing to --out", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pack3d-"));
+  const outp = join(dir, "res.json");
+  engineFault("./test/fixtures/out-of-bounds-preload.ts", cartons(2), ["--out", outp]);
+  engineFault("./test/fixtures/lost-carton-preload.ts", cartons(3), ["--out", outp]);
+  assert.equal(existsSync(outp), false);
+});
+
+test("an unwritable --out path is exit 2", () => {
+  const outp = join(tmpdir(), "no-such-pack3d-dir", "nested", "res.json");
+  const r = run(full, ["--out", outp]);
+  assert.equal(r.code, 2);
+  assert.equal(r.out, "");
+  assert.ok(r.err.endsWith("\n") && r.err.indexOf("\n") === r.err.length - 1);
+  const e = JSON.parse(r.err);
+  assert.deepEqual(Object.keys(e), ["error"]);
+  assert.match(e.error, /^Cannot write response: ENOENT/);
+});
+
+test("an empty items array is a complete, valid, empty response", () => {
+  const r = run(JSON.stringify({ container, items: [] }));
+  assert.equal(r.code, 0);
+  const j = JSON.parse(r.out);
+  assert.equal(j.complete, true);
+  assert.equal(j.valid, true);
+  assert.equal(j.overlapsRemoved, 0);
+  assert.equal(j.packedCount, 0);
+  assert.equal(j.unpackedCount, 0);
+  assert.deepEqual(j.packedById, []);
+  assert.deepEqual(j.unpackedById, []);
+  assert.deepEqual(j.placements, []);
+});
+
+test("--no-placements together with --pretty", () => {
+  const r = run(full, ["--no-placements", "--pretty"]);
+  assert.equal(r.code, 0);
+  assert.ok(r.out.startsWith('{\n  "engine": {\n    "name"'));
+  assert.ok(r.out.endsWith("}\n"));
+  const j = JSON.parse(r.out);
+  assert.equal("placements" in j, false);
+  assert.deepEqual(j, JSON.parse(run(full, ["--no-placements"]).out));
 });
