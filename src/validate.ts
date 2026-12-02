@@ -9,6 +9,18 @@ export type PackingValidation = {
 
 const EPS = 1e-9;
 
+/** True when two placed cartons intersect with positive volume (faces may touch). */
+export function boxesOverlap(p: Item, q: Item): boolean {
+  return (
+    p.coordX + p.packDimX - EPS > q.coordX &&
+    q.coordX + q.packDimX - EPS > p.coordX &&
+    p.coordY + p.packDimY - EPS > q.coordY &&
+    q.coordY + q.packDimY - EPS > p.coordY &&
+    p.coordZ + p.packDimZ - EPS > q.coordZ &&
+    q.coordZ + q.packDimZ - EPS > p.coordZ
+  );
+}
+
 /**
  * Physical check of a packing result, in the output frame:
  * X runs along container.length, Y along container.height, Z along container.width.
@@ -39,19 +51,8 @@ export function validatePacking(
 
   const overlaps: [number, number][] = [];
   for (let a = 0; a < packed.length; a++) {
-    const p = packed[a];
     for (let b = a + 1; b < packed.length; b++) {
-      const q = packed[b];
-      if (
-        p.coordX + p.packDimX - EPS > q.coordX &&
-        q.coordX + q.packDimX - EPS > p.coordX &&
-        p.coordY + p.packDimY - EPS > q.coordY &&
-        q.coordY + q.packDimY - EPS > p.coordY &&
-        p.coordZ + p.packDimZ - EPS > q.coordZ &&
-        q.coordZ + q.packDimZ - EPS > p.coordZ
-      ) {
-        overlaps.push([a, b]);
-      }
+      if (boxesOverlap(packed[a], packed[b])) overlaps.push([a, b]);
     }
   }
 

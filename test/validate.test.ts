@@ -103,6 +103,35 @@ test("packSingle moves the later of two overlapping cartons to unpacked", () => 
   }
 });
 
+test("packSingle keeps a carton whose only collision was with a dropped one", () => {
+  const original = EB_AFIT.prototype.run;
+  EB_AFIT.prototype.run = function () {
+    const r = new AlgorithmPackingResult(PackingAlgorithmType.EB_AFIT);
+    /* a overlaps b, b overlaps c, a does not overlap c. */
+    r.packedItems = [
+      placed("a", [10, 10, 10], [0, 0, 0]),
+      placed("b", [10, 10, 10], [5, 0, 0]),
+      placed("c", [10, 10, 10], [12, 0, 0]),
+    ];
+    r.isCompletePacked = true;
+    return r;
+  };
+  try {
+    const box = new Container("c", 100, 100, 100);
+    const res = PackingService.packSingle(box, [new Item("x", 10, 10, 10, 3)])
+      .algorithmPackingResults[0];
+    assert.deepEqual(res.packedItems.map((i) => i.id), ["a", "c"]);
+    assert.deepEqual(res.unpackedItems.map((i) => i.id), ["b"]);
+    assert.equal(res.unpackedItems[0].isPacked, false);
+    assert.equal(res.isCompletePacked, false);
+    assert.equal(res.percentContainerVolumePacked, 0.2);
+    assert.equal(res.percentItemVolumePacked, 66.67);
+    assert.equal(validatePacking(box, res.packedItems).valid, true);
+  } finally {
+    EB_AFIT.prototype.run = original;
+  }
+});
+
 test("golden case 187 packs with no overlapping cartons", () => {
   const res = runCase(goldenCases()[187]);
   const v = validatePacking(new Container("c", 203, 64, 130), res.packedItems);

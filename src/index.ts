@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from "uuid";
-import { validatePacking } from "./validate.ts";
+import { boxesOverlap, validatePacking } from "./validate.ts";
 
 export { validatePacking };
 export type { PackingValidation } from "./validate.ts";
@@ -1203,22 +1203,19 @@ export class PackingService {
 
       algorithmResult.packTimeMilliseconds = endTime - startTime;
 
-      // Guard: never report overlapping cartons as packed. For each overlapping
-      // pair, the later carton moves to the unpacked list.
-      const check = validatePacking(container, algorithmResult.packedItems);
-      if (check.overlaps.length > 0) {
-        const drop = new Set(check.overlaps.map(([, b]) => b));
-        const kept: Item[] = [];
-        algorithmResult.packedItems.forEach((item, i) => {
-          if (drop.has(i)) {
-            item.isPacked = false;
-            algorithmResult.unpackedItems.push(item);
-          } else {
-            kept.push(item);
-          }
-        });
-        algorithmResult.packedItems = kept;
-      }
+      // Guard: never report overlapping cartons as packed. One greedy pass in
+      // packing order: a carton is kept only if it overlaps no carton already
+      // kept; every other carton moves to the unpacked list.
+      const kept: Item[] = [];
+      algorithmResult.packedItems.forEach((item) => {
+        if (kept.some((k) => boxesOverlap(k, item))) {
+          item.isPacked = false;
+          algorithmResult.unpackedItems.push(item);
+        } else {
+          kept.push(item);
+        }
+      });
+      algorithmResult.packedItems = kept;
       algorithmResult.isCompletePacked =
         algorithmResult.unpackedItems.length === 0;
 
