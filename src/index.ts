@@ -52,6 +52,8 @@ export class AlgorithmPackingResult {
   public packTimeMilliseconds: number = 0;
   public percentContainerVolumePacked: number = 0;
   public percentItemVolumePacked: number = 0;
+  /** Cartons the overlap guard in packSingle moved to unpackedItems. Nonzero means an algorithm defect. */
+  public overlapsRemoved: number = 0;
 
   constructor(public algorithm: PackingAlgorithmType) {}
 }
@@ -1211,6 +1213,7 @@ export class PackingService {
         if (kept.some((k) => boxesOverlap(k, item))) {
           item.isPacked = false;
           algorithmResult.unpackedItems.push(item);
+          algorithmResult.overlapsRemoved++;
         } else {
           kept.push(item);
         }

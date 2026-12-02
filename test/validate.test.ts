@@ -9,7 +9,7 @@ import {
   PackingService,
   validatePacking,
 } from "../src/index.ts";
-import { goldenCases, runCase } from "./helpers.ts";
+import { goldenCases, runAlgorithm, runCase } from "./helpers.ts";
 
 function placed(
   id: string,
@@ -95,6 +95,7 @@ test("packSingle moves the later of two overlapping cartons to unpacked", () => 
     assert.deepEqual(res.unpackedItems.map((i) => i.id), ["b"]);
     assert.equal(res.unpackedItems[0].isPacked, false);
     assert.equal(res.isCompletePacked, false);
+    assert.equal(res.overlapsRemoved, 1);
     assert.equal(res.percentContainerVolumePacked, 0.2);
     assert.equal(res.percentItemVolumePacked, 66.67);
     assert.equal(validatePacking(box, res.packedItems).valid, true);
@@ -124,6 +125,7 @@ test("packSingle keeps a carton whose only collision was with a dropped one", ()
     assert.deepEqual(res.unpackedItems.map((i) => i.id), ["b"]);
     assert.equal(res.unpackedItems[0].isPacked, false);
     assert.equal(res.isCompletePacked, false);
+    assert.equal(res.overlapsRemoved, 1);
     assert.equal(res.percentContainerVolumePacked, 0.2);
     assert.equal(res.percentItemVolumePacked, 66.67);
     assert.equal(validatePacking(box, res.packedItems).valid, true);
@@ -132,8 +134,16 @@ test("packSingle keeps a carton whose only collision was with a dropped one", ()
   }
 });
 
+test("a normal pack reports no cartons removed by the guard", () => {
+  const res = runCase(goldenCases()[0]);
+  assert.ok(res.packedItems.length > 0);
+  assert.equal(res.overlapsRemoved, 0);
+});
+
+/* These two check the algorithm before the guard: through packSingle they
+   would pass by construction, since the guard strips every overlap. */
 test("golden case 187 packs with no overlapping cartons", () => {
-  const res = runCase(goldenCases()[187]);
+  const res = runAlgorithm(goldenCases()[187]);
   const v = validatePacking(new Container("c", 203, 64, 130), res.packedItems);
   assert.deepEqual(v.overlaps, []);
   assert.equal(v.valid, true);
@@ -142,7 +152,7 @@ test("golden case 187 packs with no overlapping cartons", () => {
 test("every golden case is physically valid", () => {
   const bad: number[] = [];
   goldenCases().forEach((c, i) => {
-    const res = runCase(c);
+    const res = runAlgorithm(c);
     const v = validatePacking(new Container("c", c.box[0], c.box[1], c.box[2]), res.packedItems);
     if (!v.valid) bad.push(i);
   });

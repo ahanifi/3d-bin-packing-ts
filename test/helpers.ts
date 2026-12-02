@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   AlgorithmPackingResult,
   Container,
+  EB_AFIT,
   Item,
   PackingService,
 } from "../src/index.ts";
@@ -65,6 +66,14 @@ export function runCase(c: Case): AlgorithmPackingResult {
     c.items.map((i) => new Item(...i)),
   );
   return res.algorithmPackingResults[0];
+}
+
+/** The algorithm's own output, before the overlap guard in packSingle. */
+export function runAlgorithm(c: Case): AlgorithmPackingResult {
+  return new EB_AFIT().run(
+    new Container("c", c.box[0], c.box[1], c.box[2]),
+    c.items.map((i) => new Item(...i)),
+  );
 }
 
 export function signature(res: AlgorithmPackingResult): string {
