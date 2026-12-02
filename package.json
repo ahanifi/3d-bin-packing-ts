@@ -8,8 +8,8 @@
   "scripts": {
     "build": "tsup",
     "prepublishOnly": "npm run build",
-    "test": "node --experimental-transform-types --no-warnings --test \"test/**/*.test.ts\"",
-    "golden": "node --experimental-transform-types --no-warnings scripts/make-golden.ts"
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"test/**/*.test.ts\"",
+    "golden": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/make-golden.ts"
   },
   "keywords": [
     "3d",
@@ -33,10 +33,7 @@
     "globals": "^16.4.0",
     "jiti": "^2.5.1",
     "tsup": "^8.3.0",
-    "typescript": "^5.6.3",
+    "typescript": "^5.8.0",
     "typescript-eslint": "^8.44.0"
-  },
-  "dependencies": {
-    "uuid": "^13.0.0"
   }
 }

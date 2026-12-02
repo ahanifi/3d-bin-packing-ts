@@ -1,4 +1,4 @@
-import type { Container, Item } from "./index.ts";
+import type { Container, Item } from "./types.ts";
 
 export type PackingValidation = {
   valid: boolean;
