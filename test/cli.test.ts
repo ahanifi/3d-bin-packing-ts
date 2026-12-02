@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseRequest } from "../src/request.ts";
+import { MAX_TOTAL_QUANTITY, parseRequest } from "../src/request.ts";
 
 const NODE = ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "src/cli.ts"];
 
@@ -230,4 +230,54 @@ test("parseRequest: reports the first problem in the documented order", () => {
     msg(`{${c},"items":[{"id":"a","dim1":1,"dim2":1,"dim3":1,"quantity":1},{"id":"a","dim1":1,"dim2":1,"dim3":1,"quantity":-1}]}`),
     /Item "a": quantity/,
   );
+});
+
+test("a RangeError thrown during packing is still exit 1", () => {
+  const r = run(full, [], ["--import", "./test/fixtures/throwing-range-preload.ts"]);
+  assert.equal(r.code, 1);
+  assert.equal(r.out, "");
+  assert.ok(r.err.endsWith("\n") && r.err.indexOf("\n") === r.err.length - 1);
+  assert.deepEqual(JSON.parse(r.err), { error: "Maximum call stack size exceeded" });
+});
+
+test("a leading BOM and CRLF line endings are accepted", () => {
+  const plain = run(full);
+  assert.equal(plain.code, 0);
+  const bom = run("\uFEFF" + full);
+  assert.equal(bom.code, 0);
+  assert.equal(bom.out, plain.out);
+  const crlf = run("\uFEFF" + JSON.stringify(JSON.parse(full), null, 2).replace(/\n/g, "\r\n") + "\r\n");
+  assert.equal(crlf.code, 0);
+  assert.equal(crlf.out, plain.out);
+  const dir = mkdtempSync(join(tmpdir(), "pack3d-"));
+  const inp = join(dir, "bom.json");
+  writeFileSync(inp, "\uFEFF" + full, "utf8");
+  assert.equal(run("", ["--in", inp]).out, plain.out);
+});
+
+test("total quantity above MAX_TOTAL_QUANTITY is rejected", () => {
+  const msg = bad(withItem({ quantity: 1000001 }));
+  assert.equal(msg, "Request: total quantity 1000001 exceeds the limit of 1000000");
+  const two = JSON.stringify({
+    container,
+    items: [
+      { id: "a", dim1: 1, dim2: 1, dim3: 1, quantity: 500000 },
+      { id: "b", dim1: 1, dim2: 1, dim3: 1, quantity: 500001 },
+    ],
+  });
+  assert.match(bad(two), /total quantity 1000001 exceeds the limit of 1000000/);
+});
+
+test("total quantity of exactly MAX_TOTAL_QUANTITY passes parseRequest", () => {
+  assert.equal(MAX_TOTAL_QUANTITY, 1_000_000);
+  const { items } = parseRequest(
+    JSON.stringify({
+      container,
+      items: [
+        { id: "a", dim1: 1, dim2: 1, dim3: 1, quantity: 500000 },
+        { id: "b", dim1: 1, dim2: 1, dim3: 1, quantity: 500000 },
+      ],
+    }),
+  );
+  assert.equal(items.length, 2);
 });

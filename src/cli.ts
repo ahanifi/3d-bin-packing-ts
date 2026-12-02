@@ -107,7 +107,8 @@ function main(): number {
     else process.stdout.write(body);
     return 0;
   } catch (e) {
-    return fail(e, e instanceof RangeError ? 2 : 1);
+    /* Request is fully validated: any failure here is an engine fault, whatever its type. */
+    return fail(e, 1);
   }
 }
 

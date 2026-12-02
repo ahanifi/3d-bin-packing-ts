@@ -1,5 +1,8 @@
 import { Container, Item } from "./types.ts";
 
+/** Command-line limit on cartons per request; not enforced by the library. */
+export const MAX_TOTAL_QUANTITY = 1_000_000;
+
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -20,7 +23,7 @@ export function parseRequest(text: string): {
 } {
   let root: unknown;
   try {
-    root = JSON.parse(text);
+    root = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
     throw new RangeError(`Request is not valid JSON: ${why.split("\n")[0]}`);
@@ -75,6 +78,14 @@ export function parseRequest(text: string): {
       new Item(raw.id, raw.dim1 as number, raw.dim2 as number, raw.dim3 as number, q),
     );
   });
+
+  let total = 0;
+  for (const it of items) total += it.quantity;
+  if (total > MAX_TOTAL_QUANTITY) {
+    throw new RangeError(
+      `Request: total quantity ${total} exceeds the limit of ${MAX_TOTAL_QUANTITY}`,
+    );
+  }
 
   const seen = new Set<string>();
   for (const it of items) {
