@@ -76,9 +76,11 @@ export class PackingService {
 
       algorithmResult.packTimeMilliseconds = endTime - startTime;
 
-      // Guard: never report overlapping cartons as packed. One greedy pass in
-      // packing order: a carton is kept only if it overlaps no carton already
-      // kept; every other carton moves to the unpacked list.
+      // Guard: never report overlapping cartons as packed. One greedy pass over
+      // packedItems, which is in request order with the copies of one id
+      // together (not the order the algorithm placed them): a carton is kept
+      // only if it overlaps no carton already kept; every other carton moves
+      // to the unpacked list.
       const kept: Item[] = [];
       algorithmResult.packedItems.forEach((item) => {
         if (kept.some((k) => boxesOverlap(k, item))) {
@@ -119,11 +121,14 @@ export class PackingService {
   }
 
   /**
-   *
-   * @param itemsToPack
-   * @param algorithmTypeIDs
-   *
    * Generate as many containers of the same dimensions as needed to pack all items.
+   *
+   * @param itemsToPack Items to pack, with their quantities.
+   * @param containerDimensions Size of every container.
+   * @param maxVolumePercentage Each side is scaled by the cube root of this percentage (default 100).
+   * @param idGenerator Id for each new container (default `crypto.randomUUID()`).
+   * @returns The containers used, one result and one count per id for each, and in
+   *   `unpackedItems` the items that cannot fit an empty container.
    */
   public static packIncremental(
     itemsToPack: Item[],

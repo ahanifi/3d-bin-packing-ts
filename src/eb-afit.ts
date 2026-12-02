@@ -1,6 +1,5 @@
 import {
   AlgorithmPackingResult,
-  ContainerPackingResult,
   Layer,
   Item,
   Container,
@@ -20,13 +19,10 @@ interface ItemGroup {
 
 export class EB_AFIT implements IPackingAlgorithm {
   private itemsToPack: Item[] = [];
-  private itemsPackedInOrder: Item[] = [];
   private layers: Layer[] = [];
-  private result?: ContainerPackingResult;
 
   private scrapfirst: ScrapPad = new ScrapPad();
   private smallestZ: ScrapPad = new ScrapPad();
-  private trash: ScrapPad = new ScrapPad();
 
   private evened?: boolean;
   private hundredPercentPacked: boolean = false;
@@ -208,7 +204,6 @@ export class EB_AFIT implements IPackingAlgorithm {
           this.evened = true;
 
           if (this.smallestZ.pre == null) {
-            this.trash = this.smallestZ.post!;
             this.smallestZ.cumX = this.smallestZ.post!.cumX;
             this.smallestZ.cumZ = this.smallestZ.post!.cumZ;
             this.smallestZ.post = this.smallestZ.post!.post;
@@ -533,6 +528,7 @@ export class EB_AFIT implements IPackingAlgorithm {
 
     return layereval;
   }
+
   private findSmallestZ() {
     let scrapmemb = this.scrapfirst;
     this.smallestZ = scrapmemb;
@@ -548,8 +544,6 @@ export class EB_AFIT implements IPackingAlgorithm {
 
   private initialize(container: Container, items: Item[]) {
     this.itemsToPack = [];
-    this.itemsPackedInOrder = [];
-    this.result = new ContainerPackingResult(container.id);
 
     // The original code uses 1-based indexing everywhere. This fake entry is added to the beginning
     // of the list to make that possible.
@@ -643,6 +637,7 @@ export class EB_AFIT implements IPackingAlgorithm {
 
     this.x = this.itemsToPackCount + 1;
   }
+
   private outputBoxList() {
     let packCoordX = 0;
     let packCoordY = 0;
@@ -713,8 +708,6 @@ export class EB_AFIT implements IPackingAlgorithm {
     this.itemsToPack[this.cboxi].packDimX = packDimX;
     this.itemsToPack[this.cboxi].packDimY = packDimY;
     this.itemsToPack[this.cboxi].packDimZ = packDimZ;
-
-    this.itemsPackedInOrder.push(this.itemsToPack[this.cboxi]);
   }
 
   private packLayer() {
@@ -779,7 +772,6 @@ export class EB_AFIT implements IPackingAlgorithm {
           if (this.smallestZ.cumZ + this.cboxz == this.smallestZ.post!.cumZ) {
             this.smallestZ.cumZ = this.smallestZ.post!.cumZ;
             this.smallestZ.cumX = this.smallestZ.post!.cumX;
-            this.trash = this.smallestZ.post!;
             this.smallestZ.post = this.smallestZ.post!.post;
 
             if (this.smallestZ.post != null) {
@@ -959,6 +951,7 @@ export class EB_AFIT implements IPackingAlgorithm {
       this.volumeCheck();
     }
   }
+
   private report(container: Container) {
     this.quit = false;
 

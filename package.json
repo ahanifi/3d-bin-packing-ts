@@ -5,8 +5,11 @@
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
   "engines": {
-    "node": ">=22.18"
+    "node": ">=20"
   },
   "bin": {
     "pack3d": "./dist/cli.js"
