@@ -8,7 +8,8 @@
   "scripts": {
     "build": "tsup",
     "prepublishOnly": "npm run build",
-    "test": "echo \"No tests specified\""
+    "test": "node --experimental-transform-types --no-warnings --test \"test/**/*.test.ts\"",
+    "golden": "node --experimental-transform-types --no-warnings scripts/make-golden.ts"
   },
   "keywords": [
     "3d",
