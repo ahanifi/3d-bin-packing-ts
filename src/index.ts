@@ -1145,6 +1145,8 @@ export type PackIncrementalResult = {
   containers: Container[];
   results: ContainerPackingResult[];
   aggregatedResults: PackIncrementalAggregatedResult[];
+  /** Items that could not be packed into any container. */
+  unpackedItems: Item[];
 };
 
 export class PackingService {
@@ -1276,15 +1278,23 @@ export class PackingService {
       const container = new Container(
         containerId,
         containerDimensions.length * scaleFactor,
-        containerDimensions.height * scaleFactor,
         containerDimensions.width * scaleFactor,
+        containerDimensions.height * scaleFactor,
       );
 
       const result = this.packSingle(container, remainingItems);
+      const passResult = result.algorithmPackingResults[0];
+
+      if (passResult.packedItems.length === 0) {
+        // Nothing fits an empty container: stop, or this would never end.
+        remainingItems = passResult.unpackedItems;
+        break;
+      }
+
       results.push(result);
       containers.push(container);
 
-      remainingItems = result.algorithmPackingResults[0].unpackedItems;
+      remainingItems = passResult.unpackedItems;
     }
 
     const aggregatedResults: PackIncrementalAggregatedResult[] = [];
@@ -1308,7 +1318,12 @@ export class PackingService {
       });
     });
 
-    return { containers, results, aggregatedResults };
+    return {
+      containers,
+      results,
+      aggregatedResults,
+      unpackedItems: remainingItems,
+    };
   }
 
   private static getAlgorithmByID(
